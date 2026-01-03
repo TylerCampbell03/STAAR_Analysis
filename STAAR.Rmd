@@ -1,0 +1,319 @@
+---
+title: "STAAR Analysis"
+author: "Campbell Community Consulting"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    includes:
+      in_header: header.tex
+geometry: margin=1in
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+```{r, include=FALSE}
+library(MVA)
+library(ggplot2)
+library(MASS)
+library(ca)
+library(CCA)
+library(mclust)
+library(kableExtra)
+library(sem)
+library(semPlot)
+library(HSAUR2)
+library(corrplot)
+library(dplyr)
+library(arules)
+```
+
+```{r, include=FALSE}
+data <- read.csv("C:/Users/tyler/OneDrive/Desktop/Business/staarperformance.csv")
+head(data)
+str(data)
+dim(data)
+```
+
+```{r, include=FALSE}
+library(dplyr)
+library(stringr)
+
+data <- data %>%
+  mutate(
+    school_clean = school %>%
+      str_replace_all("\\s+", " ") %>%   # collapse multiple spaces
+      str_trim()                          # trim leading/trailing spaces
+  )
+
+
+
+
+```
+
+```{r, include=FALSE}
+school_map <- c(
+  "Dolores W McClatchey Elem School" = "McClatchey",
+  "LaRue Miller Elementary School" = "Miller",
+  "J R Irvin Elementary School" = "Irvin",
+  "J A Vitovsky Elementary School" = "Vitovsky",
+  "Longbranch Elementary School" = "Longbranch",
+  "Mt Peak Elementary School" = "Mt Peak",
+  "T E Baxter Elementary School" = "Baxter",
+  "Jean Coleman Elementary School" = "Coleman"
+)
+
+data <- data %>%
+  mutate(school_short = dplyr::recode(school_clean, !!!school_map, .default = school_clean))
+
+
+data <- data %>%
+  mutate(
+    school_short = dplyr::recode(school_clean, !!!school_map, .default = school_clean)
+  )
+
+```
+
+
+
+```{r, include=FALSE}
+library(dplyr)
+library(stringr)
+
+data <- data %>%
+  mutate(
+    school_std = case_when(
+      str_detect(school, "McClatchey") ~ "McClatchey",
+      str_detect(school, "Miller") ~ "Miller",
+      str_detect(school, "Irvin") ~ "Irvin",
+      str_detect(school, "Vitovsky") ~ "Vitovsky",
+      str_detect(school, "Longbranch") ~ "Longbranch",
+      str_detect(school, "Baxter") ~ "Baxter",
+      str_detect(school, "Peak") ~ "Mt Peak",
+      str_detect(school, "Coleman") ~ "Coleman",
+      TRUE ~ school
+    )
+  )
+
+
+```
+
+```{r, include=FALSE}
+data$school_clean <- NULL
+data$school <- data$school_short
+data$school_short <- NULL
+head(data)
+data$school <- data$school_std
+data$school_std <- NULL
+```
+
+# Introduction
+
+In this report, I will briefly look at summary statistics of the given elementary schools for STAAR performance. I will investigate which schools typically have a higher performance, what subject the school district as a whole performs better in, and what grade levels are performing at the highest level.  
+
+```{r, include=FALSE}
+# overall performance by school
+overall <- data %>%
+  group_by(school) %>%
+  summarise(
+    student_count = round(mean(students),2),
+    avg_score = round(mean(scale_score),2),
+    avg_approach = round(mean(approach),2),
+    avg_meet = round(mean(meet),2),
+    avg_masters = round(mean(masters),2)
+    
+  ) %>%
+  arrange(desc(avg_score))
+overall
+```
+
+# Summary Statistics
+
+```{r}
+kable(overall, caption = "Overall School Performance") %>%
+  kable_styling()
+```
+
+Miller is the highest performing school in terms of scores of scaled scores across all grade levels and subjects. Miller also is tied for the highest percent of students who meet the grade level requirements. Vitovsky seems to underperform across all categories. Overall, performance across all schools seems to be relatively similar. Student count does not seem to be a factor in overall student performance.
+
+
+```{r}
+master <- data %>%
+  group_by(school) %>%
+  summarise(
+    master = mean(masters)
+  )
+
+ggplot(master, aes(x = reorder(school, -master), y = master, fill = school)) +
+  geom_col(col = "black") +
+  labs(
+    title = "Percent Master by School",
+    x = "School",
+    y = "Percent Mastered"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
+```
+Even though Miller has the highest scaled score average, Longbranch and McClatchey have Miller beat on percent of students who master their grade level. Vitovsky is still underperforming by a large margin.
+
+```{r}
+scale_plot <- data %>%
+  group_by(school) %>%
+  summarise(
+    avg_score = mean(scale_score)
+  )
+
+ggplot(scale_plot, aes(x = reorder(school, -avg_score), y = avg_score, fill = school)) +
+  geom_col(col = "black") +
+  labs(
+    title = "Scaled Score by School",
+    x = "School", 
+    y = "Score"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+```{r, include=FALSE}
+grade_performance <- data %>%
+  group_by(grade) %>%
+  summarise(
+    count = round(mean(students), 2),
+    avg_score = round(mean(scale_score), 2),
+    avg_approach = round(mean(approach),2),
+    avg_meet = round(mean(meet),2),
+    avg_masters = round(mean(masters),2)
+    
+  ) %>%
+  arrange(desc(avg_score))
+grade_performance
+```
+
+
+```{r}
+kable(grade_performance, caption = "Performance by Grade") %>%
+  kable_styling()
+```
+
+This is showing that the higher the grade level, the overall better performance seen in the students. Third grade seems to have the lowest score average and percent of students that master and meet the grade requirements.
+
+```{r, include=FALSE}
+subject_performance <- data %>%
+  group_by(subject) %>%
+  summarise(
+    count = round(mean(students), 2),
+    avg_score = round(mean(scale_score), 2),
+    avg_approach = round(mean(approach),2),
+    avg_meet = round(mean(meet),2),
+    avg_masters = round(mean(masters),2)
+    
+  ) %>%
+  arrange(desc(avg_score))
+subject_performance
+```
+
+
+
+```{r}
+kable(subject_performance, caption = "Performance by Subject") %>%
+  kable_styling()
+```
+
+Math typically has higher scores across all of the schools and grade levels. However, Reading typically has higher averages of students who meet or master the grade level requirements. The difference seems to be relatively high as well.
+
+```{r, include=FALSE}
+df <- data %>%
+  select(students, raw_score, scale_score, percent_score, approach, meet, masters)
+
+df <- scale(df)
+df <- as.data.frame(df)
+```
+
+```{r, include=FALSE}
+head(df)
+corr_plot <- cor(df)
+corr_plot
+```
+# Correlation Matrix
+
+```{r}
+corrplot(corr_plot, method = "color", type = "upper",
+         tl.col = "black", tl.cex = 0.6, order = "hclust",
+         title = "Correlation Matrix of STAAR Performance")
+```
+
+As expected, student count does not seem to have correlation with overall performance. All of the correlations between the numerical variables is positive and not negative. This is intuitive, since they are all based solely on student success on the STAAR sections. The only correlation that could potentially be interesting is student and masters. There could potentially be a positive correlation between students and masters percent, which is interesting because, intuitively, this should be negative. However, I would need more observations of data to be able to dive deeper into this.
+
+# Correspondence Analysis
+
+```{r}
+data$score_cat <- cut(data$scale_score, breaks = 3, labels = c("Low", "Avg", "High"))
+
+cont_table <- table(data$score_cat, data$school)
+
+```
+
+
+```{r}
+ca <- ca(cont_table)
+plot(ca, main = "Correspondence Analysis")
+```
+In this correspondence analysis. We are able to see visually which schools are similar and how they perform overall. Vitovsky can be seen to be most strong associated with low performance. Irvin is strong associated with being average. Miller and Longbranch perform very similarly. McClatchy and Coleman seem to perform similarly as well. Baxter has a lot of variation in their performance, as they are not strongly associated with any performance level.
+
+# Market Basket Analysis
+
+```{r, include=FALSE}
+df_mba <- data %>%
+  transmute(
+    McClatchey = ifelse(school == "McClatchey", 1, 0),
+    Irvin = ifelse(school == "Irvin", 1, 0),
+    Baxter = ifelse(school == "Baxter", 1, 0),
+    Longbranch = ifelse(school == "Longbranch", 1, 0),
+    Vitovsky = ifelse(school == "Vitovsky", 1, 0),
+    Miller = ifelse(school == "Miller", 1, 0),
+    Coleman = ifelse(school == "Coleman", 1, 0),
+    Mt_Peak = ifelse(school == "Mt Peak", 1, 0),
+    High_Score = ifelse(scale_score > mean(scale_score), 1, 0),
+    Low_Score = ifelse(scale_score < mean(scale_score), 1, 0),
+    High_Approach = ifelse(approach > mean(approach), 1, 0),
+    Low_Approach = ifelse(approach < mean(approach), 1, 0),
+    High_Meet = ifelse(meet > mean(meet), 1, 0),
+    Low_Meet = ifelse(meet < mean(meet), 1, 0),
+    High_Masters = ifelse(masters > mean(masters), 1, 0),
+    Low_Masters = ifelse(masters < mean(masters), 1, 0),
+    Third_Grade = ifelse(grade == 3, 1, 0),
+    Fourth_Grade = ifelse(grade == 4, 1, 0),
+    Fifth_Grade = ifelse(grade == 5, 1, 0),
+    Math = ifelse(subject == "math", 1, 0),
+    Reading = ifelse(subject == "reading", 1, 0)
+  )
+```
+
+```{r, include=FALSE}
+trans_matrix <- as.matrix(df_mba)
+trans <- as(trans_matrix, "transactions")
+rules <- apriori(trans, parameter = list(supp = .1, conf = 0.5, minlen = 2))
+```
+
+
+```{r, include=FALSE}
+
+arules::inspect(sort(rules, by = "lift"))
+
+```
+
+```{r}
+top5 <- as(sort(rules, by = "lift"), "data.frame")[1:19, ]
+
+
+kable(top5, caption = "Top 10 Rules by Lift", digits = 3) %>%
+  kable_styling()
+```
+
+In this market basket analysis, I turnt all observations into "transactions." Because it is an extremely small dataset, this will solely just be exploratory to see what rules we are able to see. The most intersting one is the very first rule. What the rule is stating is if the observation is low scoring, high approach, and low mastering percent, then the likelihood that the observation is associated with third grade is 3 times more likely. A lot of these rules are associated with Vitovsky and their low performance. Although Vitovsky's underperformance is likely already known, it could be beneficial for district performance as a whole to investigate further ways to improve student performance at this school.
+
+# Conclusion
+
+In conclusion, the main takeaways from this analysis is that Miller, Longbranch, and McClatchy are the top performing schools. Vitosky is severly underperforming across all levels. This could be because of student backgrounds or teacher quality. It also seems as though third grade has been performing lower than the other grade levels. This could be because of intellectual maturity. Overall, performance across all grade levels and schools seems to be very similar. 
